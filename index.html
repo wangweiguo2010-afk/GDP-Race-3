@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>中国31省市自治区GDP动态竞赛图 (2010-2024)</title>
+    <!-- 使用国内 Staticfile CDN 源，确保微信/国内网络秒开 -->
+    <script src="https://cdn.staticfile.net/d3/7.8.5/d3.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            padding: 20px 10px;
+            background-color: #f5f5f7;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #1d1d1f;
+            overflow-x: hidden; 
+            padding-bottom: 100px; 
+        }
+
+        h2 { 
+            margin-bottom: 20px; 
+            color: #111; 
+            font-weight: 900; 
+            font-size: 24px;
+            letter-spacing: -0.5px;
+            text-align: center;
+            line-height: 1.4;
+        }
+        
+        h2 span {
+            font-size: 18px;
+            font-weight: normal;
+            color: #666;
+            display: block; /* 强制换行 */
+            margin-top: 5px;
+        }
+
+        /* 加载提示 */
+        #loading-indicator {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px 40px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            z-index: 2000;
+            text-align: center;
+            font-weight: bold;
+            color: #1890ff;
+            border: 1px solid #e6f7ff;
+        }
+
+        /* 简介：左对齐，不换行 */
+        .intro {
+            font-size: 14px;
+            color: #444;
+            margin-bottom: 20px;
+            text-align: left; /* 左对齐 */
+            max-width: 100%;
+            line-height: 1.8;
+            background: #fff;
+            padding: 15px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        
+        .intro span { 
+            font-weight: 800; 
+            color: #e63946; 
+            margin: 0 2px; 
+            font-size: 15px; 
+            font-family: "SF Mono", "Menlo", monospace;
+        }
+
+        #chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 1000px;
+            height: auto; 
+            background: white;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            border-radius: 16px;
+            overflow: hidden;
+            padding-bottom: 20px; 
+            margin-bottom: 40px;
+            border: 1px solid #eee;
+            min-height: 400px; 
+        }
+
+        #fixed-year-display {
+            position: absolute;
+            bottom: 40px;
+            right: 20px;
+            font-size: 100px; /* 默认大屏字号 */
+            font-weight: 800;
+            color: #f0f0f0;
+            z-index: 0;
+            pointer-events: none; 
+            font-family: "Helvetica Neue", Arial, sans-serif;
+            letter-spacing: -4px;
+            line-height: 1;
+        }
+
+        .bar-label {
+            font-weight: 600;
+            font-size: 14px;
+            alignment-baseline: central;
+            transition: all 0.3s;
+        }
+        
+        /* 修改：排名标签样式调整为左对齐 */
+        .rank-label {
+            font-weight: bold;
+            font-size: 14px;
+            alignment-baseline: central;
+            text-anchor: start; /* 改为左对齐 */
+            fill: #999; 
+            font-family: "SF Mono", monospace;
+            transition: all 0.3s;
+        }
+
+        .value-label {
+            fill: #555;
+            font-size: 12px;
+            font-weight: 500;
+            alignment-baseline: central;
+            font-feature-settings: "tnum";
+        }
+
+        /* --- 经济洞察板块 (视觉升级版) --- */
+        .insights-section {
+            width: 100%;
+            max-width: 1000px;
+            margin-bottom: 20px; 
+        }
+
+        .section-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            border-left: 5px solid #1890ff;
+            padding-left: 15px;
+            color: #333;
+        }
+
+        .insights-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .insight-card {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+            display: flex;
+            flex-direction: column;
+            border: none;
+        }
+
+        .insight-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 30px rgba(0,0,0,0.12);
+        }
+
+        .insight-img-container {
+            height: 160px;
+            width: 100%;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        
+        /* 鲜艳渐变背景 */
+        .bg-gradient-red { background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%); }
+        .bg-gradient-blue { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+        .bg-gradient-green { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+        .bg-gradient-purple { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+
+        /* 专业白色图表样式 */
+        .white-chart text { fill: rgba(255,255,255,0.95); font-family: sans-serif; font-size: 11px; }
+        .white-chart .title { font-size: 13px; font-weight: bold; fill: #fff; letter-spacing: 0.5px; }
+        .white-chart .axis-line { stroke: rgba(255,255,255,0.4); stroke-width: 1; }
+        .white-chart .grid-line { stroke: rgba(255,255,255,0.2); stroke-width: 1; stroke-dasharray: 3,3; }
+        .white-chart .chart-shape { fill: #fff; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1)); }
+        .white-chart .chart-stroke { stroke: #fff; fill: none; stroke-width: 2.5; stroke-linecap: round; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1)); }
+        .white-chart .chart-dot { fill: #fff; }
+        .white-chart .chart-area { fill: rgba(255,255,255,0.2); }
+        .white-chart .chart-annotation { font-size: 12px; font-weight: bold; fill: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+
+        .insight-content { padding: 15px; background: #fff; }
+        .insight-title { font-size: 16px; font-weight: 800; margin-bottom: 8px; color: #333; }
+        .insight-text { font-size: 13px; color: #666; line-height: 1.6; text-align: justify; }
+        .highlight-num { color: #d93025; font-weight: bold; font-family: "SF Mono", monospace; margin: 0 2px; }
+
+        .controls {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+            z-index: 1000;
+            border-top: 1px solid #eee;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 12px 35px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #1890ff;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(24, 144, 255, 0.3);
+            transition: all 0.2s;
+        }
+        button:active { transform: scale(0.95); }
+
+        /* 移动端适配 */
+        @media (max-width: 768px) {
+            .insights-grid { grid-template-columns: 1fr; }
+            #fixed-year-display { font-size: 80px; bottom: 30px; right: 20px; }
+            .bar-label { font-size: 14px; } 
+            .value-label { font-size: 12px; }
+            .rank-label { font-size: 12px; }
+            body { padding: 15px 5px 100px 5px; } 
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading-indicator">
+        ⏳ 正在加载可视化图表...<br>
+        <small style="color:#999;font-weight:normal;font-size:12px;margin-top:5px;display:block;">首次加载可能需要几秒钟</small>
+    </div>
+
+    <!-- 1. 大标题优化：居中，年份换行 -->
+    <h2>
+        中国31省市自治区 GDP 动态竞赛图
+        <span>(2010-2024)</span>
+    </h2>
+    
+    <!-- 2. 简介优化：左对齐，不换行 -->
+    <div class="intro">
+        中国GDP从2010年的 <span>41.3万亿</span> 增长到2024年的 <span>134.9万亿</span>。15年间，来看看中国31个省、市、自治区的经济赛跑。（单位：亿元）
+    </div>
+    
+    <div id="chart-container">
+        <div id="fixed-year-display">2010</div>
+    </div>
+
+    <!-- 经济洞察板块 (可视化升级) -->
+    <div class="insights-section">
+        <div class="section-title">📊 15年经济发展规律洞察</div>
+        <div class="insights-grid">
+            
+            <!-- 洞察 1: 粤苏双雄 (地理气泡图) -->
+            <div class="insight-card">
+                <div class="insight-img-container bg-gradient-red">
+                    <svg class="white-chart" width="280" height="160" viewBox="0 0 280 160">
+                        <!-- 抽象中国地图轮廓 -->
+                        <path d="M40,60 Q90,30 140,25 Q200,20 220,50 L230,80 L200,130 Q150,140 100,120 L40,60 Z" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" />
+                        
+                        <!-- 江苏气泡 (右侧) -->
+                        <circle cx="215" cy="70" r="18" fill="rgba(255,255,255,0.2)" stroke="#fff" stroke-width="2" />
+                        <circle cx="215" cy="70" r="4" fill="#fff" />
+                        <text x="238" y="74" class="chart-annotation" text-anchor="start">江苏 13.7T</text>
+
+                        <!-- 广东气泡 (下方) -->
+                        <circle cx="190" cy="115" r="20" fill="rgba(255,255,255,0.2)" stroke="#fff" stroke-width="2" />
+                        <circle cx="190" cy="115" r="4" fill="#fff" />
+                        <text x="135" y="119" class="chart-annotation" text-anchor="end">广东 14.1T</text>
+
+                        <text x="140" y="20" text-anchor="middle" class="title" fill-opacity="0.8">双核引擎位置示意</text>
+                    </svg>
+                </div>
+                <div class="insight-content">
+                    <div class="insight-title">粤苏双雄领跑，"双核"效应显著</div>
+                    <div class="insight-text">
+                        广东与江苏作为第一梯队，2024年GDP分别突破<span class="highlight-num">14万亿</span>和<span class="highlight-num">13.7万亿</span>，两省总量之和占全国比重超20%，与第三名的差距从2010年的几千亿扩大至目前的近4万亿，强者恒强。
+                    </div>
+                </div>
+            </div>
+
+            <!-- 洞察 2: 中西部崛起 (坡度图 - 优化间距) -->
+            <div class="insight-card">
+                <div class="insight-img-container bg-gradient-blue">
+                    <svg class="white-chart" width="280" height="160" viewBox="0 0 280 160">
+                        <text x="140" y="20" text-anchor="middle" class="title">排名跃升 (Slope Chart)</text>
+                        
+                        <!-- 坐标轴 -->
+                        <text x="50" y="45" text-anchor="middle">2010</text>
+                        <text x="230" y="45" text-anchor="middle">2024</text>
+                        <line x1="50" y1="50" x2="50" y2="140" class="axis-line"/>
+                        <line x1="230" y1="50" x2="230" y2="140" class="axis-line"/>
+
+                        <!-- 3. 修复：内缩数据点，防止文字溢出 -->
+                        <!-- 四川: Rank 8 -> 5 -->
+                        <line x1="50" y1="100" x2="230" y2="60" class="chart-stroke" stroke-width="3"/>
+                        <circle cx="50" cy="100" r="4" class="chart-dot"/>
+                        <circle cx="230" cy="60" r="4" class="chart-dot"/>
+                        <text x="40" y="104" text-anchor="end">四川 #8</text>
+                        <text x="240" y="64" text-anchor="start" class="chart-annotation">四川 #5</text>
+
+                        <!-- 湖北: Rank 11 -> 7 -->
+                        <line x1="50" y1="130" x2="230" y2="90" class="chart-stroke" stroke-width="3" opacity="0.8"/>
+                        <circle cx="50" cy="130" r="4" class="chart-dot"/>
+                        <circle cx="230" cy="90" r="4" class="chart-dot"/>
+                        <text x="40" y="134" text-anchor="end">湖北 #11</text>
+                        <text x="240" y="94" text-anchor="start" class="chart-annotation">湖北 #7</text>
+                    </svg>
+                </div>
+                <div class="insight-content">
+                    <div class="insight-title">中西部强势崛起，川鄂地位跃升</div>
+                    <div class="insight-text">
+                        四川稳居全国前五，湖北重回第七。长江中上游城市群成为继沿海之后新的经济增长极，产业承接与内需拉动效果显著，排名显著提升。
+                    </div>
+                </div>
+            </div>
+
+            <!-- 洞察 3: 5万亿俱乐部 (分组柱状图) -->
+            <div class="insight-card">
+                <div class="insight-img-container bg-gradient-green">
+                    <svg class="white-chart" width="280" height="160" viewBox="0 0 280 160">
+                        <text x="140" y="20" text-anchor="middle" class="title">5万亿+省份数量对比</text>
+                        
+                        <line x1="40" y1="130" x2="240" y2="130" class="axis-line" stroke-width="2"/>
+                        
+                        <!-- 2010: 0 -->
+                        <text x="90" y="150" text-anchor="middle">2010年</text>
+                        <text x="90" y="120" text-anchor="middle" fill="rgba(255,255,255,0.7)">0个</text>
+                        
+                        <!-- 2024: 11 -->
+                        <rect x="160" y="40" width="60" height="90" class="chart-shape" rx="4"/>
+                        <text x="190" y="150" text-anchor="middle" font-weight="bold">2024年</text>
+                        <text x="190" y="30" text-anchor="middle" font-size="20" font-weight="bold" fill="#fff">11个</text>
+                    </svg>
+                </div>
+                <div class="insight-content">
+                    <div class="insight-title">"5万亿俱乐部"大幅扩容</div>
+                    <div class="insight-text">
+                        2010年全国无一省份达到5万亿，而到2024年，已有<span class="highlight-num">11个</span>省市突破此关口。经济体量整体上台阶，体现了中国经济从高速增长向高质量发展的全面铺开。
+                    </div>
+                </div>
+            </div>
+
+            <!-- 洞察 4: 贵州增速 (面积趋势图) -->
+            <div class="insight-card">
+                <div class="insight-img-container bg-gradient-purple">
+                    <svg class="white-chart" width="280" height="160" viewBox="0 0 280 160">
+                        <text x="140" y="20" text-anchor="middle" class="title">贵州GDP增长趋势 (x5倍)</text>
+                        
+                        <!-- 坐标轴 -->
+                        <line x1="40" y1="130" x2="240" y2="130" class="axis-line"/>
+                        <line x1="40" y1="130" x2="40" y2="40" class="axis-line"/>
+                        
+                        <!-- 面积 -->
+                        <path d="M40,125 Q120,115 160,80 T240,30 L240,130 L40,130 Z" class="chart-area" />
+                        <!-- 曲线 -->
+                        <path d="M40,125 Q120,115 160,80 T240,30" class="chart-stroke" />
+                        
+                        <!-- 标注 -->
+                        <circle cx="40" cy="125" r="4" class="chart-dot"/>
+                        <text x="50" y="115">0.46T</text>
+                        
+                        <circle cx="240" cy="30" r="4" class="chart-dot"/>
+                        <text x="200" y="40" class="chart-annotation">2.3T</text>
+
+                        <text x="40" y="145" text-anchor="middle">2010</text>
+                        <text x="240" y="145" text-anchor="middle">2024</text>
+                    </svg>
+                </div>
+                <div class="insight-content">
+                    <div class="insight-title">西部增速领跑，贵州增长近5倍</div>
+                    <div class="insight-text">
+                        贵州从2010年的不足5000亿增长至2024年的<span class="highlight-num">2.3万亿</span>，15年间翻了近<span class="highlight-num">5倍</span>，是名次晋升最快的省份之一。西部地区凭借基础设施改善，长期保持较高增速。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <button onclick="restartAnimation()">↺ 重播动画</button>
+    </div>
+
+<script>
+    var svg, x, y, axisGroup;
+    var frames = [];
+    var currentAnimationId = 0;
+    var colorScale;
+    var initialRanks = {}; 
+    const yearDisplay = document.getElementById('fixed-year-display');
+    
+    // --- 智能适配配置 ---
+    const isMobile = window.innerWidth < 768;
+    
+    const config = {
+        duration: 800,
+        n: 31,
+        k: 10,
+        // 1. 修改：大幅增加左侧边距，为排名和省份名称留足空间
+        margin: {
+            top: 40, 
+            right: isMobile ? 50 : 80, 
+            bottom: 10, 
+            left: isMobile ? 120 : 160 // 增加左边距，防止重叠
+        }, 
+        width: isMobile ? 480 : 1000,  
+        height: isMobile ? 1300 : 1050 
+    };
+
+    const formatNumber = d3.format(",.0f");
+
+    function startApp() {
+        const container = document.getElementById('chart-container');
+        d3.select("#chart-container svg").remove();
+        document.getElementById('loading-indicator').style.display = 'none';
+        
+        frames = [];
+        initialRanks = {};
+
+        try {
+            const rawDataCSV = `province,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020,2021,2022,2023,2024
+广东,46013,53210,57068,62164,67792,72812,79512,89879,97277,107671,110760,124369,129118,135673,141634
+江苏,41425,49110,54058,59161,65088,70116,76086,85900,92595,99631,102719,116364,122875,128222,137008
+山东,39169,45361,50013,54684,59426,63002,67008,72678,66649,71067,73129,83095,87435,92069,98566
+浙江,27227,32000,34606,37568,40153,42886,46485,51768,56197,62352,64613,73516,77715,82553,90100
+四川,17185,21026,23849,26260,28536,30103,32680,36980,40678,46615,48598,53850,56749,60132,64697
+河南,22942,26931,29810,32155,34939,37010,40160,44988,48055,54259,54997,58887,61345,59132,63590
+湖北,15967,19594,22250,24668,27367,29550,32297,36518,39366,45828,43443,50012,53734,55803,60013
+福建,14737,17560,19701,21759,24055,25979,28519,32298,35804,42395,43903,48810,53109,54355,57761
+湖南,16037,19635,22154,24501,27048,29047,31244,34590,36425,39752,41781,46063,48670,50012,53231
+上海,17166,19195,20101,21602,23560,25123,27466,30133,32679,38155,38700,43214,44652,47218,53927
+安徽,12263,15110,17212,19038,20848,22005,24117,27518,30006,37114,38680,42959,45045,47050,50625
+河北,20394,24228,26575,28301,29421,29806,31827,35964,36010,35104,36206,40391,42370,43944,47527
+北京,13777,16000,17801,19500,21330,22968,24899,28000,30320,35371,36102,40269,41610,43760,49843
+陕西,10012,12391,14451,16045,17689,18171,19165,21898,24438,25793,26181,29800,32772,33786,35539
+江西,9482,11583,12948,14338,15707,16723,18364,20818,21984,24757,25691,29619,32074,32200,34203
+辽宁,18278,22025,24801,27077,28626,28669,22037,23942,25315,24909,25115,27584,28975,30209,32613
+重庆,7893,10011,11459,12656,14265,15719,17558,19500,20363,23605,25002,27894,29129,30145,32193
+云南,7220,8750,10309,11720,12814,13717,14869,16531,17881,23223,23034,27146,28954,30021,31534
+广西,9502,11714,13031,14378,15672,16803,18245,20396,20352,21237,22156,24740,26300,27202,28649
+山西,9088,11100,12112,12602,12759,12802,12927,14973,16818,17026,17651,22590,25642,25698,25495
+内蒙古,11655,14246,15988,16832,17769,18032,18632,16103,16140,17212,17359,20514,23159,24627,26315
+贵州,4593,5701,6802,8006,9251,10502,11734,13540,14806,16769,17826,19586,20164,20913,22667
+新疆,5418,6574,7505,8360,9264,9324,9617,10920,12199,13597,13797,15983,17741,19125,20500
+天津,9108,11190,12885,14370,15722,16538,17885,18595,18809,14104,14083,15695,16311,16737,18024
+黑龙江,10235,12503,13691,14382,15039,15083,15386,16199,12846,13612,13698,14879,15901,15883,16477
+吉林,8577,10530,11939,12981,13803,14274,14886,15288,15074,11726,12311,13235,13070,13531,14361
+甘肃,4119,5020,5650,6268,6835,6790,7152,7677,8246,8718,9016,10243,11201,11863,13003
+海南,2052,2515,2855,3146,3500,3702,4044,4462,4832,5308,5532,6475,6818,7551,7936
+宁夏,1667,2060,2326,2565,2752,2911,3150,3453,3705,3748,3920,4522,5069,5315,5503
+青海,1342,1622,1884,2101,2301,2417,2572,2642,2865,2965,3005,3346,3610,3799,3951
+西藏,507,605,701,807,920,1026,1150,1310,1477,1697,1902,2080,2132,2392,2765`;
+
+            const data = d3.csvParse(rawDataCSV);
+            const provinces = data.map(d => d.province);
+            const years = data.columns.slice(1).map(y => +y);
+
+            const initialData = data.map(d => ({name: d.province, value: +d['2010']}));
+            initialData.sort((a, b) => b.value - a.value);
+            initialData.forEach((d, index) => {
+                initialRanks[d.name] = index;
+            });
+
+            for (let i = 0; i < years.length - 1; i++) {
+                const yearStart = years[i];
+                const yearEnd = years[i+1];
+                for (let j = 0; j < config.k; j++) {
+                    const t = j / config.k;
+                    const currentYear = yearStart + t;
+                    const frameData = data.map(d => {
+                        const startVal = +d[yearStart];
+                        const endVal = +d[yearEnd];
+                        return { name: d.province, value: startVal * (1 - t) + endVal * t };
+                    });
+                    frameData.sort((a, b) => b.value - a.value);
+                    frameData.forEach((d, index) => d.rank = index);
+                    frames.push({ date: currentYear, data: frameData });
+                }
+            }
+            const lastYear = years[years.length-1];
+            const lastData = data.map(d => ({name: d.province, value: +d[lastYear]}));
+            lastData.sort((a, b) => b.value - a.value);
+            lastData.forEach((d, idx) => d.rank = idx);
+            frames.push({ date: lastYear, data: lastData });
+
+            svg = d3.select("#chart-container").append("svg")
+                .attr("viewBox", [0, 0, config.width, config.height])
+                .style("position", "relative") 
+                .style("z-index", "1");
+
+            colorScale = d3.scaleOrdinal()
+                .domain(provinces)
+                .range(d3.schemeTableau10.concat(d3.schemeSet3).concat(d3.schemePaired).concat(d3.schemePastel1));
+
+            x = d3.scaleLinear([0, 1], [config.margin.left, config.width - config.margin.right]);
+            y = d3.scaleBand()
+                .domain(d3.range(config.n + 1))
+                .rangeRound([config.margin.top, config.margin.top + ((config.height - config.margin.top - config.margin.bottom) / (config.n + 1)) * (config.n + 1)])
+                .padding(0.1);
+
+            axisGroup = svg.append("g")
+                .attr("transform", `translate(0,${config.margin.top})`);
+            
+            run();
+
+        } catch (e) {
+            document.getElementById('loading-indicator').innerHTML = `加载失败: ${e.message}<br><small>建议检查文件名是否为 index.html</small>`;
+            document.getElementById('loading-indicator').style.color = 'red';
+        }
+    }
+
+    function update(keyframe, transition) {
+        const currentData = keyframe.data.slice(0, config.n);
+        const barH = (config.height - config.margin.top - config.margin.bottom) / (config.n + 1);
+
+        x.domain([0, currentData[0].value]);
+        axisGroup.transition(transition)
+            .call(d3.axisTop(x).ticks(config.width / 160).tickSizeOuter(0).tickSizeInner(-barH * (config.n + 1)));
+
+        const bars = svg.selectAll("rect").data(keyframe.data, d => d.name);
+        bars.enter().append("rect")
+            .attr("fill", d => colorScale(d.name))
+            .attr("x", x(0))
+            .attr("y", d => y(config.n + 1))
+            .attr("height", y.bandwidth())
+            .attr("width", d => x(d.value) - x(0))
+            .merge(bars)
+            .transition(transition)
+            .attr("y", d => d.rank < config.n ? y(d.rank) : y(config.n + 1))
+            .attr("width", d => x(d.value) - x(0))
+            .attr("opacity", d => d.rank < config.n ? 1 : 0);
+        bars.exit().remove();
+
+        const labels = svg.selectAll(".bar-label").data(keyframe.data, d => d.name);
+        labels.enter().append("text")
+            .attr("class", "bar-label")
+            .attr("text-anchor", "end")
+            .attr("x", x(0) - 10)
+            .attr("y", y(config.n + 1))
+            .merge(labels)
+            .transition(transition)
+            .attr("y", d => d.rank < config.n ? y(d.rank) + y.bandwidth() / 2 : y(config.n + 1))
+            .attr("opacity", d => d.rank < config.n ? 1 : 0)
+            .attr("fill", d => {
+                const init = initialRanks[d.name];
+                return (init !== undefined && d.rank < init) ? "#d93025" : "#333";
+            })
+            .text(d => {
+                const init = initialRanks[d.name];
+                if (init !== undefined && d.rank < init) {
+                    const diff = init - d.rank; 
+                    return `↑${diff} ${d.name}`;
+                }
+                return d.name;
+            });
+        labels.exit().remove();
+
+        // 2. 修复：排名标签逻辑优化，固定在最左侧（分栏显示）
+        const ranks = svg.selectAll(".rank-label").data(keyframe.data, d => d.name);
+        ranks.enter().append("text")
+            .attr("class", "rank-label")
+            // 固定 x 位置，不再依赖 config.margin.left 减去偏移量
+            // 使用一个固定的、足够靠左的数值，例如 20 (相对于 SVG 画布左边缘)
+            .attr("x", 20) 
+            .attr("y", y(config.n + 1))
+            .text(d => d.rank + 1)
+            .merge(ranks)
+            .transition(transition)
+            .attr("y", d => d.rank < config.n ? y(d.rank) + y.bandwidth() / 2 : y(config.n + 1))
+            .attr("opacity", d => d.rank < config.n ? 1 : 0)
+            .attr("fill", d => {
+                const init = initialRanks[d.name];
+                return (init !== undefined && d.rank < init) ? "#d93025" : "#888";
+            })
+            .tween("text", function(d) {
+                const that = this;
+                const i = d3.interpolateNumber(this.textContent, d.rank + 1);
+                return function(t) { that.textContent = Math.round(i(t)); };
+            });
+        ranks.exit().remove();
+
+        const values = svg.selectAll(".value-label").data(keyframe.data, d => d.name);
+        values.enter().append("text")
+            .attr("class", "value-label")
+            .attr("x", d => x(d.value) + 10)
+            .attr("y", y(config.n + 1))
+            .text(d => formatNumber(d.value))
+            .merge(values)
+            .transition(transition)
+            .attr("x", d => x(d.value) + 10)
+            .attr("y", d => d.rank < config.n ? y(d.rank) + y.bandwidth() / 2 : y(config.n + 1))
+            .tween("text", function(d) {
+                const i = d3.interpolateNumber((this.textContent || "0").replace(/,/g, ""), d.value);
+                return function(t) { this.textContent = formatNumber(i(t)); };
+            })
+            .attr("opacity", d => d.rank < config.n ? 1 : 0);
+        values.exit().remove();
+
+        yearDisplay.textContent = Math.floor(keyframe.date);
+    }
+
+    async function run() {
+        if (frames.length === 0) { startApp(); return; }
+        const animationId = ++currentAnimationId;
+        
+        if (svg) {
+            const resetT = svg.transition().duration(0);
+            update(frames[0], resetT);
+            try { await resetT.end(); } catch(e) {}
+        }
+
+        for (const keyframe of frames) {
+            if (animationId !== currentAnimationId) return;
+            const transition = svg.transition()
+                .duration(config.duration / config.k)
+                .ease(d3.easeLinear);
+            
+            update(keyframe, transition);
+            try { await transition.end(); } catch(e) { if (animationId !== currentAnimationId) return; }
+        }
+    }
+
+    function restartAnimation() {
+        if (!svg) { startApp(); return; }
+        svg.selectAll("*").interrupt();
+        run();
+    }
+
+    const checkTimer = setInterval(() => {
+        if (typeof d3 !== 'undefined') {
+            clearInterval(checkTimer);
+            startApp();
+        }
+    }, 100);
+</script>
+
+</body>
+</html>
